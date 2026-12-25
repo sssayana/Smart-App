@@ -4,68 +4,199 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Health Snapshot | SMART Patient App</title>
+  <!-- Atkinson Hyperlegible: a typeface designed by the Braille Institute for readers with low vision. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
   <!-- fhir-client.js: the SMART on FHIR JavaScript library. Gives us FHIR.oauth2.authorize() and FHIR.oauth2.ready(). -->
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <!-- qrcode.js: draws the QR code for the SMART Health Link. -->
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
-    :root { --ink: #111827; --muted: #374151; --line: #d9dee7; --soft: #f4f6fa; --accent: #1f5fae; --warn-bg: #fff6e0; --warn-ink: #6b4a00; --err: #8a1f1f; }
+    :root {
+      --bg: #e9efed;        /* pale sage page */
+      --sheet: #ffffff;     /* the summary "sheet" */
+      --ink: #1b2a2f;
+      --muted: #3d4b50;
+      --line: #cfd9d6;
+      --pine: #1d5c4d;      /* primary */
+      --pine-dark: #154539;
+      --pine-soft: #e3efeb;
+      --red: #9b1c15;       /* allergy wristband red */
+      --amber: #5c4100;
+      --amber-soft: #fff3cf;
+      --err-soft: #fce9e7;
+    }
     * { box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); margin: 0; line-height: 1.55; background: #fff; font-size: 1.15rem; }
-    html.large body { font-size: 1.4rem; }
-    main { max-width: 46rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
-    h1 { font-size: 1.9rem; margin: 0 0 0.25rem; }
-    h2 { font-size: 1.3rem; margin: 0 0 0.5rem; }
-    .lede { color: var(--muted); margin: 0 0 1rem; }
-    .card { border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin-top: 1rem; }
-    .identity { background: var(--soft); }
-    .identity dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0; }
-    .identity dt { color: var(--muted); }
-    .identity dd { margin: 0; font-weight: 600; }
+    html { font-size: 112.5%; }               /* 18px base: easier to read */
+    html.large { font-size: 137.5%; }         /* "Larger text" = 22px base */
+    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5;
+           font-family: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif; }
+    a { color: var(--pine); }
+    :focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+    [hidden] { display: none !important; }
+
+    /* Top bar */
+    .topbar { background: var(--pine); color: #fff; position: sticky; top: 0; z-index: 10; }
+    .topbar-inner { max-width: 46rem; margin: 0 auto; padding: 0.7rem 1rem; display: flex; gap: 0.75rem;
+                    justify-content: space-between; align-items: center; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 700; font-size: 1.15rem; }
+    .brand svg { flex: none; }
+    .tools { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .tool { font: inherit; font-size: 0.95rem; min-height: 48px; padding: 0.4rem 0.85rem; border-radius: 8px;
+            border: 1.5px solid rgba(255,255,255,0.7); background: transparent; color: #fff; cursor: pointer;
+            text-decoration: none; display: inline-flex; align-items: center; }
+    .tool:hover { background: rgba(255,255,255,0.12); }
+    .tool:active { background: rgba(255,255,255,0.25); }
+    .tool.primary { background: #fff; color: var(--pine); border-color: #fff; font-weight: 700; }
+
+    main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+
+    /* Buttons */
+    .button { font: inherit; font-weight: 700; min-height: 52px; padding: 0.75rem 1.4rem; border-radius: 10px;
+              border: 0; background: var(--pine); color: #fff; cursor: pointer; text-decoration: none;
+              display: inline-flex; align-items: center; justify-content: center; }
+    .button:hover { background: var(--pine-dark); }
+    .button:active { transform: translateY(1px); background: #0f342b; }
+    .button.quiet { background: #fff; color: var(--pine); border: 1.5px solid var(--pine); min-height: 48px; padding: 0.4rem 0.9rem; font-size: 0.95rem; }
+    .button.quiet:hover { background: var(--pine-soft); }
+    .button:disabled { opacity: 0.6; cursor: default; }
+
+    /* Signed-out welcome */
+    .welcome { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 1.75rem 1.5rem; }
+    .welcome h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.75rem; max-width: 22ch; }
+    .welcome p { margin: 0 0 1rem; max-width: 60ch; }
+    .steps { list-style: none; counter-reset: step; padding: 0; margin: 1.25rem 0 1.5rem; display: grid; gap: 0.75rem; }
+    .steps li { counter-increment: step; display: grid; grid-template-columns: 2.2rem 1fr; gap: 0.75rem; align-items: start; }
+    .steps li::before { content: counter(step); width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--pine-soft);
+                        color: var(--pine); font-weight: 700; display: grid; place-items: center; }
+    .steps strong { display: block; }
+    .fineprint { color: var(--muted); font-size: 0.9rem; }
+
+    /* Status messages */
+    .notice { background: var(--amber-soft); color: var(--amber); border-radius: 10px; padding: 0.75rem 1rem; margin: 0; }
+    .notice.error { background: var(--err-soft); color: var(--red); }
+    #loading, #error { margin-top: 1rem; }
+
+    /* Identity card + allergy wristband */
+    .idcard { background: var(--sheet); border: 1px solid var(--line); border-bottom: 0; border-radius: 14px 14px 0 0; padding: 1.25rem 1.25rem 1rem; }
+    .idcard .for { color: var(--muted); margin: 0; font-size: 0.95rem; }
+    .idcard h1 { font-size: 2.1rem; line-height: 1.15; margin: 0.1rem 0 0.75rem; }
+    .facts { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin: 0; }
+    .facts div { min-width: 7rem; }
+    .facts dt { color: var(--muted); font-size: 0.85rem; }
+    .facts dd { margin: 0; font-weight: 700; }
+
+    .band { border-radius: 0 0 14px 14px; padding: 0.9rem 1.25rem 1rem; background: var(--amber-soft); color: var(--amber); border: 1px solid #e8d48f; }
+    .band h2 { font-size: 1rem; margin: 0 0 0.35rem; }
+    .band.alert { background: var(--red); color: #fff; border-color: var(--red); }
+    .band.error { background: var(--err-soft); color: var(--red); border-color: #efc2bd; }
+    .band .notice { background: none; padding: 0; color: inherit; }
+    .band ul.items li { border-top-color: rgba(255,255,255,0.35); padding: 0.35rem 0; }
+    .band.alert .item-name { font-size: 1.2rem; }
+    .band.alert .item-meta { color: #fff; opacity: 0.92; }
+    .band .tag { border-color: #fff; color: #fff; }
+
+    .source { color: var(--muted); font-size: 0.9rem; margin: 0.75rem 0 0; }
+
+    /* The summary sheet */
+    .sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; margin-top: 1.25rem; }
+    .sheet > section { padding: 1.25rem; border-top: 1px solid var(--line); }
+    .sheet > section:first-child { border-top: 0; }
+    .sheet h2 { font-size: 1.35rem; margin: 0 0 0.6rem; padding-left: 0.7rem; border-left: 5px solid var(--pine); line-height: 1.2; }
+    .intro { color: var(--muted); margin: 0 0 0.75rem; }
+
     ul.items { list-style: none; margin: 0; padding: 0; }
-    ul.items li { padding: 0.5rem 0; border-top: 1px solid var(--line); }
-    ul.items li:first-child { border-top: 0; }
-    .item-name { font-weight: 600; }
-    .item-meta { color: var(--muted); font-size: 1rem; }
-    .tag { display: inline-block; font-size: 0.8rem; padding: 0 0.45rem; border: 1px solid currentColor; border-radius: 999px; margin-left: 0.35rem; }
-    .tag.high { color: var(--err); }
-    .notice { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 0.6rem 0.75rem; margin: 0.25rem 0 0; }
-    .notice.error { background: #fdecec; color: var(--err); }
+    ul.items li { padding: 0.6rem 0; border-top: 1px solid var(--line); }
+    ul.items li:first-child { border-top: 0; padding-top: 0.2rem; }
+    .item-name { font-weight: 700; }
+    .item-meta { display: flex; flex-wrap: wrap; gap: 0.15rem 1.25rem; color: var(--muted); font-size: 0.95rem; }
+    .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 0 0.5rem; border: 1.5px solid var(--red); color: var(--red); border-radius: 999px; margin-left: 0.4rem; vertical-align: 0.1em; }
+    .count { font-weight: 700; color: var(--pine); margin: 0 0 0.5rem; }
+
     table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 0.45rem 0.3rem; border-top: 1px solid var(--line); vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; font-size: 1rem; border-top: 0; }
-    td.value { font-weight: 600; white-space: nowrap; }
-    .questions li { padding: 0.35rem 0; }
-    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    input[type=text] { flex: 1; min-width: 12rem; font: inherit; min-height: 48px; padding: 0.5rem 0.7rem; border: 1px solid #9aa4b2; border-radius: 6px; }
-    button { font: inherit; min-height: 48px; padding: 0.6rem 1.1rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
-    button.secondary { background: #fff; color: var(--accent); }
-    button:disabled { opacity: 0.6; cursor: default; }
-    button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
-    a { color: var(--accent); }
-    textarea { width: 100%; min-height: 5rem; font: inherit; font-size: 0.85rem; }
-    #qr { margin-top: 0.75rem; }
-    #qr img, #qr canvas { max-width: 280px; }
-    .count { font-weight: 600; margin: 0 0 0.4rem; }
-    #share { font-size: 1.2rem; padding: 0.8rem 1.4rem; }
-    .disclaimer { color: var(--muted); font-size: 1rem; margin-top: 1.5rem; }
-    .toolbar { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 0.55rem 0.4rem; border-top: 1px solid var(--line); vertical-align: top; }
+    thead th { color: var(--muted); font-weight: 400; font-size: 0.9rem; border-top: 0; }
+    tbody th { font-weight: 400; }
+    th:first-child, td:first-child { padding-left: 0; }
+    td.value { font-weight: 700; white-space: nowrap; }
+    td.missing { color: var(--muted); font-weight: 400; }
+
+    /* Checklist */
+    .checklist { list-style: none; margin: 0 0 1rem; padding: 0; }
+    .checklist li { padding: 0.2rem 0; display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; }
+    .checklist label { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0.6rem; align-items: center; min-height: 48px; cursor: pointer; flex: 1; }
+    .checklist input { width: 1.4rem; height: 1.4rem; margin: 0.15rem 0 0; accent-color: var(--pine); }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-end; }
+    .row label { width: 100%; font-weight: 700; font-size: 0.95rem; }
+    input[type=text] { flex: 1; min-width: 12rem; font: inherit; min-height: 52px; padding: 0.5rem 0.8rem; border: 1.5px solid #8b9a9e; border-radius: 10px; }
+
+    /* Share panel */
+    .share { background: var(--pine-soft); border-radius: 0 0 14px 14px; scroll-margin-top: 5rem; }
+    .share-layout { display: grid; gap: 1rem; }
+    #share-link { width: 100%; min-height: 4.5rem; font: inherit; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem; }
+    #qr { background: #fff; padding: 12px; border-radius: 12px; width: max-content; max-width: 100%; }
+    #qr:empty { display: none; }
+    #qr img, #qr canvas { display: block; max-width: 100%; height: auto; }
+    #share-status { margin: 0.75rem 0 0; font-weight: 700; color: var(--pine-dark); }
+    #share-status:empty { display: none; }
+
+    /* Limitations */
+    .about { margin-top: 1.25rem; color: var(--muted); font-size: 0.95rem; }
+    .about h2 { font-size: 1rem; color: var(--ink); margin: 0 0 0.35rem; }
+    .about ul { margin: 0; padding-left: 1.2rem; }
+
+    .bottombar { display: none; }
+    @media (max-width: 639px) {
+      .topbar { position: static; }
+      .tool { padding: 0.4rem 0.6rem; font-size: 0.85rem; }
+      .tools { gap: 0.4rem; }
+      .tool.primary { display: none; }
+      .bottombar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--sheet);
+                   border-top: 1px solid var(--line); padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); }
+      .bottombar .button { width: 100%; }
+      body.has-record main { padding-bottom: 6rem; }
+    }
+    @media (min-width: 640px) {
+      .share-layout.ready { grid-template-columns: auto 1fr; align-items: start; }
+    }
     @media print {
-      .no-print, #share-card { display: none !important; }
-      .card { break-inside: avoid; }
+      body { background: #fff; }
+      .topbar, .bottombar, .no-print, #share-card { display: none !important; }
+      main { padding: 0; }
+      .band.alert { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .sheet > section { break-inside: avoid; }
     }
   </style>
 </head>
 <body>
-  <main>
-    <h1>Health Snapshot</h1>
-    <p class="lede">For older adults: your medications, allergies and health conditions in one place, ready for the emergency room, a walk-in clinic or a new doctor. Show the QR code so staff don't have to rely on your memory or a clipboard.</p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="5" width="24" height="18" rx="3" fill="none" stroke="#fff" stroke-width="2"/><rect x="2" y="17" width="24" height="6" rx="0" fill="#fff" opacity=".9"/><circle cx="9" cy="11" r="2.5" fill="#fff"/><path d="M14 10h8M14 13h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        Health Snapshot
+      </div>
+      <div class="tools" id="tools" hidden>
+        <button type="button" class="tool primary" data-jump-share>Share with QR code</button>
+        <button type="button" class="tool" id="text-size" aria-pressed="false">Larger text</button>
+        <button type="button" class="tool" id="print">Print a copy</button>
+        <a href="./" class="tool" id="sign-out">Sign out</a>
+      </div>
+    </div>
+  </header>
 
+  <main>
     <!-- Shown before sign-in -->
-    <section id="signed-out" class="card">
-      <h2>Sign in to start</h2>
-      <p>This app reads your health record from the SMART Health IT sandbox (synthetic test patients only).</p>
-      <p><a href="./launch.html">Sign in as a patient</a> &nbsp;·&nbsp; <a href="./health.html">Health check</a></p>
+    <section id="signed-out" class="welcome" aria-labelledby="h-welcome">
+      <h1 id="h-welcome">Your medicines and allergies, ready for any doctor</h1>
+      <p>At the emergency room or a new clinic, staff often can't see the records your own doctor keeps. Health Snapshot shows your record in large, clear text. You can share it with a QR code instead of filling in another paper form.</p>
+      <ol class="steps">
+        <li><span><strong>Sign in</strong>Pick your name from the list, then press Approve. The app can only read your record. It cannot change it.</span></li>
+        <li><span><strong>Check your summary</strong>See your allergies, medicines, health conditions and recent measurements.</span></li>
+        <li><span><strong>Show the QR code</strong>Staff point their phone or tablet camera at it to see the same summary.</span></li>
+      </ol>
+      <a class="button" href="./launch.html">Sign in</a>
+      <p class="fineprint" style="margin-top:1.25rem">This is a demo. It uses made-up test patients, not real people. Eleanor Smith has the fullest record. <a href="./health.html">Test the connection</a></p>
     </section>
 
     <p id="loading" class="notice" hidden role="status">Loading your record…</p>
@@ -73,70 +204,82 @@
 
     <!-- Shown after sign-in -->
     <div id="record" hidden>
-      <div class="toolbar no-print">
-        <span class="item-meta" id="data-source"></span>
-        <span>
-          <button type="button" class="secondary" id="text-size" aria-pressed="false">Larger text</button>
-          <button type="button" class="secondary" id="print">Print a copy</button>
-          <a href="./" id="sign-out">Sign out</a>
-        </span>
-      </div>
-
-      <section class="card identity" aria-labelledby="h-you">
-        <h2 id="h-you">About you</h2>
-        <dl>
-          <dt>Name</dt><dd id="p-name"></dd>
-          <dt>Date of birth</dt><dd id="p-dob"></dd>
-          <dt>Sex</dt><dd id="p-sex"></dd>
+      <section class="idcard" aria-labelledby="p-name">
+        <p class="for">Health summary for</p>
+        <h1 id="p-name"></h1>
+        <dl class="facts">
+          <div><dt>Date of birth</dt><dd id="p-dob"></dd></div>
+          <div><dt>Sex</dt><dd id="p-sex"></dd></div>
         </dl>
       </section>
-
-      <section class="card" aria-labelledby="h-allergies">
+      <!-- Allergy band: red when allergies are on file, amber when none are on file, pink when they could not load. -->
+      <section class="band" id="allergy-band" aria-labelledby="h-allergies">
         <h2 id="h-allergies">Allergies</h2>
         <div id="allergies"></div>
       </section>
+      <p class="source" id="data-source"></p>
 
-      <section class="card" aria-labelledby="h-meds">
-        <h2 id="h-meds">Current medications</h2>
-        <div id="medications"></div>
+      <div class="sheet">
+        <section aria-labelledby="h-meds">
+          <h2 id="h-meds">Current medicines</h2>
+          <div id="medications"></div>
+        </section>
+
+        <section aria-labelledby="h-conditions">
+          <h2 id="h-conditions">Health conditions</h2>
+          <div id="conditions"></div>
+        </section>
+
+        <section aria-labelledby="h-vitals">
+          <h2 id="h-vitals">Latest measurements</h2>
+          <div id="vitals"></div>
+        </section>
+
+        <section aria-labelledby="h-questions">
+          <h2 id="h-questions">To tell or ask the care team</h2>
+          <p class="intro">Ideas based on your record. Tick each one during your visit. You can add your own. They are saved only on this device.</p>
+          <ul class="checklist" id="questions"></ul>
+          <form id="question-form" class="row no-print">
+            <label for="question-input">Add your own</label>
+            <input type="text" id="question-input" placeholder="For example: Do I still need this medicine?">
+            <button type="submit" class="button">Add</button>
+          </form>
+        </section>
+
+        <section class="share" id="share-card" aria-labelledby="h-share">
+          <h2 id="h-share">Share with the care team</h2>
+          <p class="intro">Makes a QR code of the summary above. Staff scan it to see your summary, even if their computer can't connect to your clinic. It is locked so only someone with the code can open it.</p>
+          <p class="fineprint">Technical name: an International Patient Summary shared with a SMART Health Link.</p>
+          <div class="share-layout" id="share-layout">
+            <div id="qr" aria-label="QR code for the SMART Health Link"></div>
+            <div>
+              <button type="button" class="button" id="share">Show my QR code</button>
+              <p id="share-status" role="status"></p>
+              <p><label for="share-link" class="fineprint" id="share-link-label" hidden>Or copy this link and send it</label></p>
+              <textarea id="share-link" hidden readonly></textarea>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="about" aria-labelledby="h-about">
+        <h2 id="h-about">About this summary</h2>
+        <ul>
+          <li>It shows only what is recorded in the connected system. It may be incomplete or out of date.</li>
+          <li>If a section says nothing is on file, that does not mean you have none. Tell the care team.</li>
+          <li>It is not medical advice. Always confirm details with your care team.</li>
+          <li>This is a demo. It only uses made-up test patients.</li>
+        </ul>
       </section>
-
-      <section class="card" aria-labelledby="h-conditions">
-        <h2 id="h-conditions">Health conditions</h2>
-        <div id="conditions"></div>
-      </section>
-
-      <section class="card" aria-labelledby="h-vitals">
-        <h2 id="h-vitals">Latest vitals</h2>
-        <div id="vitals"></div>
-      </section>
-
-      <section class="card" aria-labelledby="h-questions">
-        <h2 id="h-questions">Things to tell or ask the care team</h2>
-        <p class="item-meta">Suggestions based on your record. Add your own. These stay on this device and are not sent anywhere.</p>
-        <ul class="questions" id="questions"></ul>
-        <form id="question-form" class="row no-print">
-          <label for="question-input" class="item-meta" style="width:100%">Add a question</label>
-          <input type="text" id="question-input" placeholder="e.g. Do I still need this medication?">
-          <button type="submit">Add</button>
-        </form>
-      </section>
-
-      <section class="card" id="share-card" aria-labelledby="h-share">
-        <h2 id="h-share">Share with the care team</h2>
-        <p class="item-meta">Creates an encrypted International Patient Summary (your allergies, medications, conditions and vitals) and a SMART Health Link. Staff scan the QR code to view it, even if their system can't connect to your clinic's records.</p>
-        <p><button type="button" id="share">Show my QR code</button></p>
-        <p id="share-status" class="item-meta" role="status"></p>
-        <label for="share-link" class="item-meta" id="share-link-label" hidden>Link</label>
-        <textarea id="share-link" hidden readonly></textarea>
-        <div id="qr" aria-label="QR code for the SMART Health Link"></div>
-      </section>
-
-      <p class="disclaimer">This summary only shows what is recorded in the connected system and may be incomplete or out of date. It is not medical advice. Always confirm details with your care team. Demo app using synthetic data only.</p>
     </div>
   </main>
 
-  <script>
+  <!-- On phones the main action stays at the bottom of the screen. -->
+  <div class="bottombar" id="bottombar" hidden>
+    <button type="button" class="button" data-jump-share>Share with QR code</button>
+  </div>
+
+<script>
     // ---------------------------------------------------------------------
     // 1. SMART: finish authorization.
     // launch.html sent the browser to the sandbox's authorization endpoint.
@@ -155,14 +298,18 @@
 
     FHIR.oauth2.ready()
       .then(function (client) {
-        document.getElementById("data-source").textContent = "Source: " + client.state.serverUrl.split("/fhir")[0].replace(/^https?:\/\//, "").split("/")[0] + " (synthetic sandbox)";
+        var host = client.state.serverUrl.replace(/^https?:\/\//, "").split("/")[0];
+        document.getElementById("data-source").textContent = "Test record from " + host + " (made-up patient for demos)";
         return loadRecord(client);
       })
       .then(showRecord)
       .catch(function (error) {
         show("loading", false);
         // Only show an error if we were actually in the middle of signing in.
-        if (cameBackFromAuth) showError("Sign-in did not finish: " + ((error && error.message) || error) + ". Try signing in again.");
+        if (cameBackFromAuth) {
+          show("signed-out", true);
+          showError("Signing in did not finish. Please press Sign in to try again. (Details: " + ((error && error.message) || error) + ")");
+        }
       });
 
     // ---------------------------------------------------------------------
@@ -215,6 +362,9 @@
       show("loading", false);
       show("signed-out", false);
       show("record", true);
+      show("tools", true);
+      show("bottombar", true);
+      document.body.classList.add("has-record");
 
       var p = data.patient;
       text("p-name", formatName(p));
@@ -232,8 +382,13 @@
     // criticality (low / high). Skips allergies marked inactive or resolved.
     function renderAllergies(result) {
       var box = document.getElementById("allergies");
-      if (!result.ok) return unavailable(box, "allergies");
+      // The band's colour tells staff at a glance: red = allergies on file,
+      // amber = nothing on file (NOT "no allergies"), pink = could not load.
+      var band = document.getElementById("allergy-band");
+      band.className = "band";
+      if (!result.ok) { band.classList.add("error"); return unavailable(box, "allergies"); }
       var active = result.items.filter(function (a) { return !isInactive(a.clinicalStatus) && !isRefuted(a.verificationStatus); });
+      if (active.length) band.classList.add("alert");
       if (!active.length) {
         return empty(box, "No allergies are on file in this record. This does not mean you have no allergies. Tell your provider about any allergies or reactions you have had.");
       }
@@ -311,7 +466,7 @@
         var obs = newest(result.items.filter(function (o) { return hasCode(o.code, v.code); }));
         var tr = document.createElement("tr");
         addCell(tr, v.label, "th");
-        addCell(tr, obs ? observationValue(obs) : "Not recorded", "td", "value");
+        addCell(tr, obs ? observationValue(obs) : "Not recorded", "td", obs ? "value" : "missing");
         addCell(tr, obs ? formatDate(obs.effectiveDateTime || obs.issued) : "—", "td");
         body.appendChild(tr);
       });
@@ -340,7 +495,7 @@
     function renderQuestions(data) {
       var suggestions = [];
       var medCount = data.medications.ok ? dedupe(data.medications.items, medicationName).length : 0;
-      if (medCount) suggestions.push("I take " + medCount + " prescribed medication" + (medCount === 1 ? "" : "s") + ". Please check for interactions before giving me anything new.");
+      if (medCount) suggestions.push("I take " + medCount + " prescribed medicine" + (medCount === 1 ? "" : "s") + ". Please check for interactions before giving me anything new.");
       suggestions.push("I also take these over-the-counter medicines, vitamins or supplements: ____");
       if (data.allergies.ok && !activeCount(data.allergies)) suggestions.push("No allergies are on file in this record. I will tell you about any allergies or reactions I have had.");
       if (data.conditions.ok && data.conditions.items.length) suggestions.push("These are my ongoing conditions. Can you share today's results with my regular doctor?");
@@ -350,9 +505,30 @@
 
       var ul = document.getElementById("questions");
       ul.textContent = "";
-      suggestions.concat(userQuestions).forEach(function (q) {
+      suggestions.concat(userQuestions).forEach(function (q, i) {
         var li = document.createElement("li");
-        li.textContent = "☐ " + q;
+        var label = document.createElement("label");
+        var box = document.createElement("input");
+        box.type = "checkbox";
+        var span = document.createElement("span");
+        span.textContent = q;
+        label.appendChild(box);
+        label.appendChild(span);
+        li.appendChild(label);
+        var own = i - suggestions.length;
+        if (own >= 0) {
+          var remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "button quiet no-print";
+          remove.textContent = "Remove";
+          remove.setAttribute("aria-label", "Remove: " + q);
+          remove.addEventListener("click", function () {
+            userQuestions.splice(own, 1);
+            saveQuestions();
+            renderQuestions(record);
+          });
+          li.appendChild(remove);
+        }
         ul.appendChild(li);
       });
     }
@@ -363,10 +539,14 @@
       var q = input.value.trim();
       if (!q) return;
       userQuestions.push(q);
-      try { localStorage.setItem("snapshot-questions", JSON.stringify(userQuestions)); } catch (e) {}
+      saveQuestions();
       input.value = "";
       if (record) renderQuestions(record);
     });
+
+    function saveQuestions() {
+      try { localStorage.setItem("snapshot-questions", JSON.stringify(userQuestions)); } catch (e) {}
+    }
 
     function loadQuestions() {
       try { return JSON.parse(localStorage.getItem("snapshot-questions") || "[]"); } catch (e) { return []; }
@@ -385,14 +565,14 @@
       button.disabled = true;
       createHealthLink(record)
         .catch(function (error) {
-          text("share-status", "Could not create the QR code: " + ((error && error.message) || error) + ". Please try again.");
+          text("share-status", "The QR code could not be made. Check your internet connection and press the button again. (Details: " + ((error && error.message) || error) + ")");
         })
         .finally(function () { button.disabled = false; });
     });
 
     async function createHealthLink(data) {
       var status = document.getElementById("share-status");
-      status.textContent = "Building and encrypting your summary…";
+      status.textContent = "Making your QR code…";
       var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
       var bundle = ipsBundle(data);
       var keyBytes = crypto.getRandomValues(new Uint8Array(32));
@@ -401,7 +581,7 @@
         .setProtectedHeader({ alg: "dir", enc: "A256GCM", cty: "application/fhir+json" })
         .encrypt(keyBytes);
 
-      status.textContent = "Uploading the encrypted file…";
+      status.textContent = "Almost ready…";
       var created = await fetch("https://api.vaxx.link/api/shl", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       if (!created.ok) throw new Error("the link server returned " + created.status);
       var shl = await created.json();
@@ -421,8 +601,10 @@
       box.value = viewer;
       var holder = document.getElementById("qr");
       holder.textContent = "";
-      new QRCode(holder, { text: viewer, width: 280, height: 280, correctLevel: QRCode.CorrectLevel.L });
-      status.textContent = "Ready. Scan the code with a phone camera, or open the link, to view the summary.";
+      new QRCode(holder, { text: viewer, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.L });
+      document.getElementById("share-layout").classList.add("ready");
+      document.getElementById("share").textContent = "Make a new QR code";
+      status.textContent = "Ready. Ask staff to scan the code with a phone or tablet camera.";
     }
 
     // IPS = a FHIR "document" Bundle: a Composition (table of contents) first,
@@ -483,19 +665,23 @@
         var li = document.createElement("li");
         var name = document.createElement("span");
         name.className = "item-name";
+        li.appendChild(document.createElement("div")).appendChild(name);
         name.textContent = d.name;
-        li.appendChild(name);
         if (d.tag) {
           var tag = document.createElement("span");
           tag.className = "tag high";
           tag.textContent = d.tag;
-          li.appendChild(tag);
+          name.parentNode.appendChild(tag);
         }
-        var metaText = (d.meta || []).filter(Boolean).join(" · ");
-        if (metaText) {
+        var parts = (d.meta || []).filter(Boolean);
+        if (parts.length) {
           var meta = document.createElement("div");
           meta.className = "item-meta";
-          meta.textContent = metaText;
+          parts.forEach(function (part) {
+            var span = document.createElement("span");
+            span.textContent = part;
+            meta.appendChild(span);
+          });
           li.appendChild(meta);
         }
         ul.appendChild(li);
@@ -629,6 +815,16 @@
       bytes.forEach(function (b) { binary += String.fromCharCode(b); });
       return btoa(binary).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     }
+
+    // "Share with QR code" (top bar / phone bottom bar): go to the share
+    // section and make the code if it isn't made yet.
+    Array.prototype.forEach.call(document.querySelectorAll("[data-jump-share]"), function (b) {
+      b.addEventListener("click", function () {
+        document.getElementById("share-card").scrollIntoView({ behavior: "smooth", block: "start" });
+        var share = document.getElementById("share");
+        if (!document.getElementById("qr").hasChildNodes() && !share.disabled) share.click();
+      });
+    });
 
     document.getElementById("print").addEventListener("click", function () { window.print(); });
 
