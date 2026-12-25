@@ -427,14 +427,10 @@
     function renderConditions(result) {
       var box = document.getElementById("conditions");
       if (!result.ok) return unavailable(box, "health conditions");
-      var active = result.items.filter(function (c) {
-        var status = codeOf(c.clinicalStatus);
-        return (!status || ["active", "recurrence", "relapse"].indexOf(status) !== -1) && !isRefuted(c.verificationStatus);
-      });
-      if (!active.length) {
+      var conditions = activeConditions(result);
+      if (!conditions.length) {
         return empty(box, "No active health conditions are on file in this record.");
       }
-      var conditions = dedupe(active, function (c) { return codeText(c.code); });
       list(box, conditions, function (c) {
         return {
           name: codeText(c.code) || "Unnamed condition",
@@ -611,9 +607,11 @@
     // then the Patient and every resource each section points to.
     function ipsBundle(data) {
       var patientEntry = entry(data.patient);
-      var allergies = data.allergies.items.filter(function (a) { return !isInactive(a.clinicalStatus); }).map(entry);
-      var meds = data.medications.items.map(entry);
-      var conditions = data.conditions.items.filter(function (c) { return !isInactive(c.clinicalStatus); }).map(entry);
+      // Same clean-up as the screen: active, not refuted, no duplicates.
+      // The QR summary must match what the patient saw.
+      var allergies = activeAllergies(data.allergies).map(entry);
+      var meds = dedupe(data.medications.items, medicationName).map(entry);
+      var conditions = activeConditions(data.conditions).map(entry);
       var vitals = VITALS.map(function (v) { return newest(data.vitals.items.filter(function (o) { return hasCode(o.code, v.code); })); }).filter(Boolean).map(entry);
 
       var composition = {
@@ -735,6 +733,20 @@
         seen[k] = true;
         return true;
       });
+    }
+
+    // Active / recurrence / relapse only, not refuted, one entry per condition name.
+    function activeConditions(result) {
+      var active = result.items.filter(function (c) {
+        var status = codeOf(c.clinicalStatus);
+        return (!status || ["active", "recurrence", "relapse"].indexOf(status) !== -1) && !isRefuted(c.verificationStatus);
+      });
+      return dedupe(active, function (c) { return codeText(c.code); });
+    }
+
+    function activeAllergies(result) {
+      var active = result.items.filter(function (a) { return !isInactive(a.clinicalStatus) && !isRefuted(a.verificationStatus); });
+      return dedupe(active, function (a) { return codeText(a.code); });
     }
 
     function activeCount(result) {
